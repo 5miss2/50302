@@ -477,13 +477,34 @@ def get_ledgers():
         page=page, per_page=per_page, error_out=False
     )
     
-    income_total = db.session.query(db.func.sum(Ledger.amount)).filter(
-        Ledger.entry_type == 'income'
-    ).scalar() or 0
+    base_query = Ledger.query
+    if entry_category:
+        base_query = base_query.filter_by(entry_category=entry_category)
+    if accounting_period:
+        base_query = base_query.filter_by(accounting_period=accounting_period)
+    if is_reconciled is not None:
+        base_query = base_query.filter_by(is_reconciled=is_reconciled == 'true')
     
-    expense_total = db.session.query(db.func.sum(Ledger.amount)).filter(
-        Ledger.entry_type == 'expense'
-    ).scalar() or 0
+    if entry_type == 'income':
+        income_total = base_query.filter_by(entry_type='income').with_entities(
+            db.func.sum(Ledger.amount)
+        ).scalar() or 0
+        expense_total = 0
+    elif entry_type == 'expense':
+        income_total = 0
+        expense_total = base_query.filter_by(entry_type='expense').with_entities(
+            db.func.sum(Ledger.amount)
+        ).scalar() or 0
+    elif entry_type == 'adjustment':
+        income_total = 0
+        expense_total = 0
+    else:
+        income_total = base_query.filter_by(entry_type='income').with_entities(
+            db.func.sum(Ledger.amount)
+        ).scalar() or 0
+        expense_total = base_query.filter_by(entry_type='expense').with_entities(
+            db.func.sum(Ledger.amount)
+        ).scalar() or 0
     
     return jsonify({
         'items': [l.to_dict() for l in pagination.items],
